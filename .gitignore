@@ -1,0 +1,17 @@
+.env
+
+node_modules/
+venv/
+venv-chroma/
+__pycache__/
+*.pyc
+
+chroma_db/
+
+data_agent/charts/*
+!data_agent/charts/.gitkeep
+data_agent/notebooks/.ipynb_checkpoints/
+
+dist/
+.DS_Store
+
