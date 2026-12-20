@@ -8,13 +8,7 @@ from pydantic import BaseModel, Field
 from agent import analyze, CHARTS_DIR
 
 app = FastAPI(title="Data Agent - Atelier Stories")
-@app.on_event("startup")
-def _startup():
-    try:
-        n = index_documents()
-        print(f"[startup] indicizzati {n} chunk")
-    except Exception as e:
-        print(f"[startup] indicizzazione non riuscita: {e}")
+
 
 app.mount("/charts", StaticFiles(directory=Path(CHARTS_DIR)), name="charts")
 
@@ -96,3 +90,23 @@ def search(body: SearchQuery):
             for d, m in zip(docs, metas)
         ]
     }
+def _index_if_needed():
+    try:
+        n = index_documents()
+        print(f"[startup] indicizzati {n} chunk")
+    except Exception as e:
+        print(f"[startup] indicizzazione non riuscita: {e}")
+
+
+def _index_if_needed():
+    try:
+        n = index_documents()
+        print(f"[startup] indicizzati {n} chunk")
+    except Exception as e:
+        print(f"[startup] indicizzazione non riuscita: {e}")
+
+
+@app.on_event("startup")
+async def _startup():
+    import asyncio
+    asyncio.get_event_loop().run_in_executor(None, _index_if_needed)
