@@ -29,7 +29,10 @@ React (5173) -> Node.js orchestrator (3001) -> ChromaDB (8000) -> Python data ag
 
 ### 1. Environment variables
 
-Copy `.env.example` to `.env` in the project root and fill in your key:
+The `.env` file is **not included** in this repository, for security reasons:
+it holds an API key.
+
+Create your own file by copying `.env.example` to `.env` in the project root:
 GROQ_API_KEY=your_groq_key_here LLM_MODEL=openai/gpt-oss-120b LLM_BASE_URL=
 api.groq.com
  CHROMA_URL=
@@ -41,6 +44,10 @@ localhost
 
 
 
+
+A Groq API key is required (free tier available). The model must be
+`openai/gpt-oss-120b`: other models may not support the tool calls this
+project relies on.
 
 Never commit `.env`.
 

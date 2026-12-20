@@ -9,9 +9,10 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 dotenv.config({ path: path.join(ROOT, ".env") });
 
 const client = new OpenAI({
-  apiKey: process.env.GROQ_API_KEY,
-  baseURL: process.env.LLM_BASE_URL || "https://api.groq.com/openai/v1",
+  apiKey: process.env.GEMINI_API_KEY,
+  baseURL: process.env.LLM_BASE_URL,
 });
+
 
 const MODEL = process.env.LLM_MODEL || "openai/gpt-oss-120b";
 

@@ -8,10 +8,21 @@ from pydantic import BaseModel, Field
 from agent import analyze, CHARTS_DIR
 
 app = FastAPI(title="Data Agent - Atelier Stories")
+@app.on_event("startup")
+def _startup():
+    try:
+        n = index_documents()
+        print(f"[startup] indicizzati {n} chunk")
+    except Exception as e:
+        print(f"[startup] indicizzazione non riuscita: {e}")
+
 app.mount("/charts", StaticFiles(directory=Path(CHARTS_DIR)), name="charts")
 
-_chroma = chromadb.HttpClient(host="localhost", port=8000)
-_collection = _chroma.get_collection("policy_guest_relations")
+import os
+
+from indexer import _collection, index_documents
+
+
 
 
 class Question(BaseModel):
@@ -21,6 +32,34 @@ class Question(BaseModel):
 class SearchQuery(BaseModel):
     query: str = Field(min_length=2, max_length=500)
     k: int = 4
+
+
+class IngestDocument(BaseModel):
+    id: str
+    content: str
+    source: str
+    section: str
+
+
+class IngestBody(BaseModel):
+    documents: list[IngestDocument]
+
+
+@app.post("/ingest")
+def ingest(body: IngestBody):
+    try:
+        existing = _collection.get()
+        if existing and existing.get("ids"):
+            _collection.delete(ids=existing["ids"])
+        _collection.add(
+            ids=[d.id for d in body.documents],
+            documents=[d.content for d in body.documents],
+            metadatas=[{"source": d.source, "section": d.section} for d in body.documents],
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Chroma error: {e}")
+    return {"count": len(body.documents)}
+
 
 
 @app.get("/health")

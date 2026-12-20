@@ -24,9 +24,10 @@ CHARTS_DIR.mkdir(exist_ok=True)
 MAX_STEPS = 10
 
 client = OpenAI(
-    api_key=os.getenv("GROQ_API_KEY"),
-    base_url=os.getenv("LLM_BASE_URL", "https://" + "api.groq.com/openai/v1"),
+    api_key=os.getenv("GEMINI_API_KEY"),
+    base_url=os.getenv("LLM_BASE_URL"),
 )
+
 MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-120b")
 
 SYSTEM_PROMPT = """
@@ -45,19 +46,49 @@ HOW YOU WORK
   analysis and chart are complete.
 - Never print more than 20 rows at a time: use head(20) or aggregations.
 
-MANDATORY CLEANING (build a clean df on the first run, then reuse it)
-1. Drop exact duplicates.
-2. `data_soggiorno`: mixed formats (YYYY-MM-DD, DD/MM/YYYY, DD-MM-YY,
-   '14 Jul 2025'). Convert each format with pd.to_datetime(..., format=...,
-   errors='coerce') in several passes.
-3. Labels: strip and consistent capitalisation for `reparto`; also fix `struttura`
-   with .replace: 'Stories Centro' -> 'Atelier Stories Centro',
-   'Stories Riviera' -> 'Atelier Stories Riviera'.
-   nazionalita: Italy->Italia, Germany->Germania, UK->Regno Unito, USA->Stati Uniti.
-4. `gesto_commerciale_euro`: remove the euro sign and convert to numeric.
-5. Impossible values -> NaN: negative times, times == 999, scores outside 1-10.
-6. TripAdvisor scores <= 5 may be on a 1-5 scale: state the assumption.
-7. Empty times and gestures for compliments/suggestions are NORMAL.
+READY-MADE CLEANING FUNCTION
+Run this exact code ONCE, as your first code block, and reuse `df_clean`
+afterwards. Do not explore the dataframe first, do not print head() or info():
+
+import numpy as np
+import pandas as pd
+
+def clean_df(df):
+    d = df.drop_duplicates().copy()
+    s = d["data_soggiorno"].astype(str)
+    dt = pd.to_datetime(s, format="%Y-%m-%d", errors="coerce")
+    dt = dt.fillna(pd.to_datetime(s, format="%d/%m/%Y", errors="coerce"))
+    dt = dt.fillna(pd.to_datetime(s, format="%d-%m-%y", errors="coerce"))
+    dt = dt.fillna(pd.to_datetime(s, format="%d %b %Y", errors="coerce"))
+    d["data_soggiorno"] = dt
+    d["struttura"] = d["struttura"].str.strip().replace({
+        "Stories Centro": "Atelier Stories Centro",
+        "Stories Riviera": "Atelier Stories Riviera",
+    })
+    d["reparto"] = d["reparto"].str.strip().str.title().replace({
+        "F&B": "F&B", "F&b": "F&B",
+    })
+    d["nazionalita"] = d["nazionalita"].str.strip().replace({
+        "Italy": "Italia", "Germany": "Germania",
+        "UK": "Regno Unito", "USA": "Stati Uniti",
+    })
+    d["gesto_commerciale_euro"] = pd.to_numeric(
+        d["gesto_commerciale_euro"].astype(str).str.replace("€", "", regex=False).str.strip(),
+        errors="coerce",
+    )
+    d.loc[(d["punteggio"] < 1) | (d["punteggio"] > 10), "punteggio"] = np.nan
+    for c in ["tempo_risposta_ore", "tempo_risoluzione_ore"]:
+        d.loc[(d[c] < 0) | (d[c] == 999), c] = np.nan
+    return d
+
+
+WORKFLOW (follow strictly, do not deviate)
+1. First block: run the cleaning function and print only the row count.
+2. Second block: compute exactly what the question asks, print the result
+   table with the columns you need, and save the chart.
+3. Then reply with the single word: DONE
+Do not run extra checks, do not re-print intermediate dataframes, do not
+verify your own results in additional blocks.
 
 CHARTS
 Save ONE PNG with plt.savefig(PATH, dpi=130, bbox_inches='tight'), then
