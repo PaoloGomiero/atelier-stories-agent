@@ -1,6 +1,7 @@
 import { useState } from "react";
 import ChatWindow from "./components/ChatWindow";
 import "./App.css";
+const API = import.meta.env.VITE_API_URL || "";
 
 export default function App() {
   // Un id di sessione per questa conversazione: il back end lo usa per la memoria
@@ -23,7 +24,7 @@ export default function App() {
     setLoading(true);
 
     try {
-      const res = await fetch("/api/chat", {
+      const res = await fetch(API + "/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId, message: text }),

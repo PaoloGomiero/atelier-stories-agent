@@ -1,4 +1,5 @@
 import ReactMarkdown from "react-markdown";
+const API_URL = import.meta.env.VITE_API_URL || "";
 
 const TOOL_LABELS = {
   rag: "Knowledge base",
@@ -20,7 +21,7 @@ export default function MessageBubble({ message }) {
             {message.chartUrl && (
               <img
                 className="chart-image"
-                src={message.chartUrl}
+                src={API_URL + message.chartUrl}
                 alt="Generated chart"
               />
             )}
