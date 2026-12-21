@@ -7,4 +7,6 @@ matplotlib
 seaborn
 python-dotenv
 openai
-chromadb
+chromadb==1.5.9
+onnxruntime==1.32.0
+tokenizers==0.23.3
