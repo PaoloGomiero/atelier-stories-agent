@@ -155,3 +155,4 @@ Mixed (both tools):
 
 ## Repository contents
 frontend/ React chat backend/ Node orchestrator docs/ knowledge base data_agent/ Python agent data/ CSV dataset charts/ generated charts .env.example .gitignore README.md presentazione.pdf
+

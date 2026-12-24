@@ -1,22 +1,33 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 
-import chromadb
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from agent import analyze, CHARTS_DIR
-
-app = FastAPI(title="Data Agent - Atelier Stories")
-
-
-app.mount("/charts", StaticFiles(directory=Path(CHARTS_DIR)), name="charts")
-
-import os
-
 from indexer import _collection, index_documents
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Ricostruisce l'indice in background, cosi' il servizio risponde subito
+    import asyncio
+
+    asyncio.get_event_loop().run_in_executor(None, _index_if_needed)
+    yield
+
+
+app = FastAPI(title="Data Agent - Atelier Stories", lifespan=lifespan)
+app.mount("/charts", StaticFiles(directory=Path(CHARTS_DIR)), name="charts")
+
+
+def _index_if_needed() -> None:
+    try:
+        n = index_documents()
+        print(f"[startup] indicizzati {n} chunk")
+    except Exception as e:
+        print(f"[startup] indicizzazione non riuscita: {type(e).__name__}: {e}")
 
 
 class Question(BaseModel):
@@ -39,23 +50,6 @@ class IngestBody(BaseModel):
     documents: list[IngestDocument]
 
 
-@app.post("/ingest")
-def ingest(body: IngestBody):
-    try:
-        existing = _collection.get()
-        if existing and existing.get("ids"):
-            _collection.delete(ids=existing["ids"])
-        _collection.add(
-            ids=[d.id for d in body.documents],
-            documents=[d.content for d in body.documents],
-            metadatas=[{"source": d.source, "section": d.section} for d in body.documents],
-        )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Chroma error: {e}")
-    return {"count": len(body.documents)}
-
-
-
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -66,7 +60,8 @@ def analyze_endpoint(body: Question):
     try:
         out = analyze(body.question)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Errore analisi: {e}")
+        print(f"[analyze] errore: {type(e).__name__}: {e}")
+        raise HTTPException(status_code=500, detail="Analysis failed. Please try again.")
     chart_url = f"/charts/{out['chart_file']}" if out["chart_file"] else None
     return {"summary": out["summary"], "chart_url": chart_url}
 
@@ -76,7 +71,8 @@ def search(body: SearchQuery):
     try:
         res = _collection.query(query_texts=[body.query], n_results=body.k)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Chroma error: {e}")
+        print(f"[search] errore: {type(e).__name__}: {e}")
+        raise HTTPException(status_code=500, detail="Search failed.")
 
     docs = res.get("documents", [[]])[0]
     metas = res.get("metadatas", [[]])[0]
@@ -90,23 +86,18 @@ def search(body: SearchQuery):
             for d, m in zip(docs, metas)
         ]
     }
-def _index_if_needed():
+
+
+@app.post("/ingest")
+def ingest(body: IngestBody):
+    # upsert: non cancella nulla prima, quindi un errore non svuota la knowledge base
     try:
-        n = index_documents()
-        print(f"[startup] indicizzati {n} chunk")
+        _collection.upsert(
+            ids=[d.id for d in body.documents],
+            documents=[d.content for d in body.documents],
+            metadatas=[{"source": d.source, "section": d.section} for d in body.documents],
+        )
     except Exception as e:
-        print(f"[startup] indicizzazione non riuscita: {e}")
-
-
-def _index_if_needed():
-    try:
-        n = index_documents()
-        print(f"[startup] indicizzati {n} chunk")
-    except Exception as e:
-        print(f"[startup] indicizzazione non riuscita: {e}")
-
-
-@app.on_event("startup")
-async def _startup():
-    import asyncio
-    asyncio.get_event_loop().run_in_executor(None, _index_if_needed)
+        print(f"[ingest] errore: {type(e).__name__}: {e}")
+        raise HTTPException(status_code=500, detail="Indexing failed.")
+    return {"count": len(body.documents)}

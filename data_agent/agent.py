@@ -50,9 +50,6 @@ READY-MADE CLEANING FUNCTION
 Run this exact code ONCE, as your first code block, and reuse `df_clean`
 afterwards. Do not explore the dataframe first, do not print head() or info():
 
-import numpy as np
-import pandas as pd
-
 def clean_df(df):
     d = df.drop_duplicates().copy()
     s = d["data_soggiorno"].astype(str)
@@ -65,9 +62,7 @@ def clean_df(df):
         "Stories Centro": "Atelier Stories Centro",
         "Stories Riviera": "Atelier Stories Riviera",
     })
-    d["reparto"] = d["reparto"].str.strip().str.title().replace({
-        "F&B": "F&B", "F&b": "F&B",
-    })
+    d["reparto"] = d["reparto"].str.strip().str.title()
     d["nazionalita"] = d["nazionalita"].str.strip().replace({
         "Italy": "Italia", "Germany": "Germania",
         "UK": "Regno Unito", "USA": "Stati Uniti",
@@ -80,7 +75,6 @@ def clean_df(df):
     for c in ["tempo_risposta_ore", "tempo_risoluzione_ore"]:
         d.loc[(d[c] < 0) | (d[c] == 999), c] = np.nan
     return d
-
 
 WORKFLOW (follow strictly, do not deviate)
 1. First block: run the cleaning function and print only the row count.
@@ -115,6 +109,18 @@ def _extract_code(text: str):
     return m.group(1) if m else None
 
 
+def _prune_charts(keep: int = 20) -> None:
+    """Elimina i grafici piu' vecchi, per non accumulare file su disco."""
+    pngs = sorted(CHARTS_DIR.glob("*.png"), key=lambda p: p.stat().st_mtime)
+    if len(pngs) <= keep:
+        return
+    for old in pngs[:-keep]:
+        try:
+            old.unlink()
+        except OSError:
+            pass
+
+
 def _run(code: str, env: dict) -> str:
     buf = io.StringIO()
     try:
@@ -123,7 +129,7 @@ def _run(code: str, env: dict) -> str:
     except Exception as e:
         buf.write(f"\nERRORE: {type(e).__name__}: {e}")
     out = buf.getvalue()
-    if out and ("mean" in out or "median" in out):
+    if out:
         env["_last_table"] = out[:3000]
     return out[:3000] if out else "(nessun output: usa print per vedere i risultati)"
 
@@ -176,6 +182,11 @@ def analyze(question: str) -> dict:
         summary = "Analisi non completata entro il numero massimo di passi."
 
     plt.close("all")
-    pngs = sorted(CHARTS_DIR.glob("*.png"), key=lambda p: p.stat().st_mtime)
-    chart_file = pngs[-1].name if pngs else None
+
+    # Solo il grafico di QUESTA richiesta, non l'ultimo file della cartella
+    chart_file = chart_name if (CHARTS_DIR / chart_name).exists() else None
+
+    # Pulizia: tengo solo i 20 grafici piu' recenti
+    _prune_charts(keep=20)
+
     return {"summary": summary, "chart_file": chart_file}
