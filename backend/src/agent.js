@@ -13,9 +13,7 @@ const client = new OpenAI({
   baseURL: process.env.LLM_BASE_URL,
 });
 
-
 const MODEL = process.env.LLM_MODEL || "openai/gpt-oss-120b";
-
 
 const SYSTEM_PROMPT = `
 You are the decision-making assistant for the management of Atelier Stories Hotels,
@@ -80,7 +78,14 @@ const tools = [
   },
 ];
 
+function logEvent(event, fields) {
+  console.log(JSON.stringify({ service: "backend", event, ...fields }));
+}
+
 export async function runAgent(sessionId, userMessage, sessions) {
+  const requestId = Math.random().toString(36).slice(2, 10);
+  const t0 = Date.now();
+
   const history = sessions.get(sessionId) ?? [];
   history.push({ role: "user", content: userMessage });
 
@@ -89,6 +94,8 @@ export async function runAgent(sessionId, userMessage, sessions) {
   const toolsUsed = [];
   let chartUrl = null;
   let reply = "";
+  let tokens = 0;
+  let steps = 0;
   const MAX_STEPS = 6;
 
   for (let step = 0; step < MAX_STEPS; step++) {
@@ -100,6 +107,7 @@ export async function runAgent(sessionId, userMessage, sessions) {
       temperature: 0,
     });
 
+    if (resp.usage) tokens += resp.usage.total_tokens || 0;
     const msg = resp.choices[0].message;
     messages.push(msg);
 
@@ -128,10 +136,9 @@ export async function runAgent(sessionId, userMessage, sessions) {
           result = `Unknown tool: ${call.function.name}`;
         }
       } catch (e) {
-        console.error("Tool error:", e);
+        logEvent("tool_error", { requestId, tool: call.function.name, error: e.message });
         result = `TOOL ERROR: ${e.message}`;
       }
-
 
       messages.push({
         role: "tool",
@@ -139,14 +146,26 @@ export async function runAgent(sessionId, userMessage, sessions) {
         content: result.slice(0, 8000),
       });
     }
+
+    steps = step + 1;
   }
 
   if (!reply) {
-    reply = "I could not complete the request within the allowed steps. Please try rephrasing the question.";
+    reply = "I could not complete the request within the allowed steps. Please rephrase the question.";
   }
 
   history.push({ role: "assistant", content: reply });
   sessions.set(sessionId, history.slice(-12)); // memoria conversazionale, ultimi 6 scambi
+
+  logEvent("chat_done", {
+    requestId,
+    sessionId,
+    steps: steps + 1,
+    tools: [...new Set(toolsUsed)],
+    tokens,
+    duration_s: Number(((Date.now() - t0) / 1000).toFixed(1)),
+    chart: Boolean(chartUrl),
+  });
 
   return { reply, chartUrl, toolsUsed: [...new Set(toolsUsed)] };
 }
